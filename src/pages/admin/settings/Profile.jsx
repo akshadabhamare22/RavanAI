@@ -1,60 +1,141 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import {
   UserRound,
   Mail,
   Shield,
   Save,
+  Loader2,
 } from "lucide-react";
 
 import { toast } from "react-toastify";
 
+import settingsApi from "./api/settingsApi";
+
 export default function Profile() {
-  const [firstName, setFirstName] = useState("Kamlesh");
-  const [lastName, setLastName] = useState("Badgujar");
+  const [profile, setProfile] = useState(null);
+
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
 
   const [errors, setErrors] = useState({});
 
-  const email = "badgujarkamlesh13@gmail.com";
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = (e) => {
+  // =========================
+  // LOAD PROFILE
+  // =========================
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadProfile = async () => {
+      try {
+        const data = await settingsApi.getProfile();
+
+        if (cancelled) return;
+
+        setProfile(data);
+        setFirstName(data.first_name || "");
+        setLastName(data.last_name || "");
+      } catch (error) {
+        if (!cancelled) setLoadError(error.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // =========================
+  // SAVE PROFILE
+  // =========================
+
+  const handleSave = async (e) => {
     e.preventDefault();
 
     const newErrors = {};
 
-    // First Name validation
     if (!firstName.trim()) {
       newErrors.firstName = "First name is required.";
     }
 
-    // Last Name validation
     if (!lastName.trim()) {
       newErrors.lastName = "Last name is required.";
     }
 
     setErrors(newErrors);
 
-    // Stop if there are validation errors
     if (Object.keys(newErrors).length > 0) {
       return;
     }
 
-    const profile = {
-      firstName,
-      lastName,
-      email,
-    };
+    if (
+      profile &&
+      firstName.trim() === profile.first_name &&
+      lastName.trim() === profile.last_name
+    ) {
+      toast.info("No changes to save.");
+      return;
+    }
 
-    localStorage.setItem(
-      "ravanai_profile",
-      JSON.stringify(profile)
-    );
+    setSaving(true);
 
-    setErrors({});
+    try {
+      const updated = await settingsApi.updateProfile({
+        firstName,
+        lastName,
+      });
 
-    // Success Toast
-    toast.success("Profile updated successfully!");
+      setProfile(updated);
+      setFirstName(updated.first_name);
+      setLastName(updated.last_name);
+
+      // Keep any other component that still reads the cached profile in sync
+      localStorage.setItem(
+        "ravanai_profile",
+        JSON.stringify({
+          firstName: updated.first_name,
+          lastName: updated.last_name,
+          email: updated.email,
+        })
+      );
+
+      toast.success("Profile updated successfully!");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[300px] items-center justify-center text-zinc-500">
+        <Loader2 size={22} className="animate-spin" />
+      </div>
+    );
+  }
+
+  if (loadError || !profile) {
+    return (
+      <div className="mx-auto max-w-[800px] px-7 py-10">
+        <div className="rounded-xl border border-red-500/30 bg-red-500/[0.05] p-5 text-[14px] text-red-400">
+          {loadError || "Unable to load your profile."}
+        </div>
+      </div>
+    );
+  }
+
+  const email = profile.email;
+  const role = (profile.role || "user").toUpperCase();
 
   return (
     <div className="mx-auto max-w-[800px] px-7 py-10">
@@ -107,7 +188,7 @@ export default function Profile() {
 
         <div className="min-w-0">
           <h3 className="text-[21px] font-bold text-zinc-100">
-            {firstName} {lastName}
+            {profile.first_name} {profile.last_name}
           </h3>
 
           <p className="mt-1 text-[15px] text-zinc-400">
@@ -183,7 +264,7 @@ export default function Profile() {
               text-cyan-400
             "
           >
-            ADMIN
+            {role}
           </span>
         </div>
       </div>
@@ -207,19 +288,12 @@ export default function Profile() {
 
         <div className="grid grid-cols-2 gap-4">
 
-          {/* =========================
-              FIRST NAME
-          ========================= */}
+          {/* FIRST NAME */}
 
           <div>
             <label
               htmlFor="firstName"
-              className="
-                mb-2 block
-                text-[13px]
-                font-medium
-                text-zinc-400
-              "
+              className="mb-2 block text-[13px] font-medium text-zinc-400"
             >
               First Name
             </label>
@@ -227,14 +301,11 @@ export default function Profile() {
             <input
               id="firstName"
               type="text"
+              maxLength={100}
               value={firstName}
               onChange={(e) => {
                 setFirstName(e.target.value);
-
-                setErrors((prev) => ({
-                  ...prev,
-                  firstName: "",
-                }));
+                setErrors((prev) => ({ ...prev, firstName: "" }));
               }}
               className={`
                 h-[52px] w-full
@@ -261,19 +332,12 @@ export default function Profile() {
             )}
           </div>
 
-          {/* =========================
-              LAST NAME
-          ========================= */}
+          {/* LAST NAME */}
 
           <div>
             <label
               htmlFor="lastName"
-              className="
-                mb-2 block
-                text-[13px]
-                font-medium
-                text-zinc-400
-              "
+              className="mb-2 block text-[13px] font-medium text-zinc-400"
             >
               Last Name
             </label>
@@ -281,14 +345,11 @@ export default function Profile() {
             <input
               id="lastName"
               type="text"
+              maxLength={100}
               value={lastName}
               onChange={(e) => {
                 setLastName(e.target.value);
-
-                setErrors((prev) => ({
-                  ...prev,
-                  lastName: "",
-                }));
+                setErrors((prev) => ({ ...prev, lastName: "" }));
               }}
               className={`
                 h-[52px] w-full
@@ -317,12 +378,11 @@ export default function Profile() {
 
         </div>
 
-        {/* =========================
-            SAVE BUTTON
-        ========================= */}
+        {/* SAVE BUTTON */}
 
         <button
           type="submit"
+          disabled={saving}
           className="
             mt-5 flex h-[54px] w-full
             items-center justify-center gap-2
@@ -333,10 +393,16 @@ export default function Profile() {
             text-[#041015]
             transition
             hover:bg-cyan-300
+            disabled:cursor-not-allowed
+            disabled:opacity-60
           "
         >
-          <Save size={17} />
-          Save Changes
+          {saving ? (
+            <Loader2 size={17} className="animate-spin" />
+          ) : (
+            <Save size={17} />
+          )}
+          {saving ? "Saving..." : "Save Changes"}
         </button>
       </form>
     </div>

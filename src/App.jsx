@@ -91,7 +91,7 @@ import Billing from "./pages/admin/billing/Billing";
 // SETTINGS
 // ============================================================
 
-import Settings from "./pages/settings/Settings";
+import Settings from "./pages/admin/settings/Settings";
 
 // ============================================================
 // SPLASH SCREEN
